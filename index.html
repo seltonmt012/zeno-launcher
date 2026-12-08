@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Zeno City Launcher</title>
+<script type="module" src="/src/main.ts"></script>
+</head>
+<body>
+<div class="stage">
+<div class="dots"></div>
+<div class="aurora"></div>
+<header class="header" data-tauri-drag-region>
+<img class="logo" src="/src/assets/logo.png" alt="" data-tauri-drag-region>
+<div class="brand" data-tauri-drag-region><span class="kicker" data-tauri-drag-region>Launcher</span><span class="title" data-tauri-drag-region>Zeno City</span></div>
+<nav class="tabs" id="tabs">
+<button class="tab is-active" data-tab="play">Spielen</button>
+<button class="tab" data-tab="setup">Installation<span class="tab-dot" id="setup-dot" hidden></span></button>
+<button class="tab" data-tab="help">Hilfe<span class="tab-dot" id="help-dot" hidden></span></button>
+<span class="tab-line" id="tab-line"></span>
+</nav>
+<div class="spacer" data-tauri-drag-region></div>
+<div class="server-pill" id="server-pill"><span class="dot"></span><span id="server-pill-text">Server wird geprüft</span></div>
+<button class="win-btn" id="minimize" title="Minimieren"><i class="fa-solid fa-minus"></i></button>
+<button class="win-btn win-close" id="close" title="Schließen"><i class="fa-solid fa-xmark"></i></button>
+</header>
+<div class="views">
+<section class="view view-play is-active" data-view="play">
+<div class="hero">
+<span class="kicker hero-kicker">Willkommen in</span>
+<span class="hero-title">Zeno City</span>
+<span class="hero-sub">Deutsches Roleplay mit Fraktionen, legalen und illegalen Routen. Der Launcher richtet alles ein, du musst nur noch einsteigen.</span>
+<div class="stats">
+<div class="stat"><span class="kicker">Spieler online</span><span class="stat-num"><span id="players">0</span><span class="stat-max" id="players-max">/ 0</span></span><div class="progress"><div id="players-bar"></div></div></div>
+<div class="stat"><span class="kicker">Server</span><span class="stat-value" id="server-state">Wird geprüft</span><span class="stat-hint" id="server-hint">connect.zenocity.cc</span></div>
+<div class="stat"><span class="kicker">Voice</span><span class="stat-value">TeamSpeak 3</span><span class="stat-hint">ts.zenocity.cc · YaCA</span></div>
+</div>
+<div class="links">
+<button class="btn" data-link="discord"><i class="fa-solid fa-comments"></i>Discord</button>
+<button class="btn" data-link="website"><i class="fa-solid fa-globe"></i>Website</button>
+<button class="btn" data-link="rules"><i class="fa-solid fa-scale-balanced"></i>Regelwerk</button>
+<button class="btn" data-link="shop"><i class="fa-solid fa-bag-shopping"></i>Shop</button>
+</div>
+</div>
+<div class="hero-art"><div class="hero-glow"></div><img src="/src/assets/logo.png" alt=""></div>
+</section>
+<section class="view view-setup" data-view="setup">
+<div class="steps">
+<div class="pane-head"><i class="fa-solid fa-shield-halved"></i><span class="label">Installation</span></div>
+<div class="step-list" id="step-list"></div>
+<span class="fineprint">Zeno City ist ein Community-Projekt und steht in keiner Verbindung zu Rockstar Games, Take-Two, Cfx.re, TeamSpeak oder yaca.systems.</span>
+</div>
+<div class="detail">
+<div class="detail-top">
+<span class="detail-count" id="setup-count">0 von 4 Schritten erledigt</span>
+<div class="spacer"></div>
+<button class="btn btn-accent" id="setup-all"><i class="fa-solid fa-wand-magic-sparkles"></i>Alles einrichten</button>
+<button class="btn" id="refresh"><i class="fa-solid fa-rotate-right"></i>Neu prüfen</button>
+</div>
+<div class="detail-card" id="detail"></div>
+<div class="detail-foot"><span>Kommst du nicht weiter? Der Hilfe-Tab findet die meisten Fehler selbst.</span><button class="btn" data-goto="help"><i class="fa-solid fa-life-ring"></i>Zur Hilfe</button></div>
+</div>
+</section>
+<section class="view view-help" data-view="help">
+<div class="help-main">
+<div class="help-head">
+<div class="help-head-text"><span class="h2">Fehlerbehebung</span><span class="sub">Der Launcher prüft die typischen Probleme mit TeamSpeak, YaCA und FiveM und repariert, was sich reparieren lässt.</span></div>
+<button class="btn" id="diagnose"><i class="fa-solid fa-stethoscope"></i>Erneut prüfen</button>
+</div>
+<div class="checks" id="checks"></div>
+</div>
+<div class="help-side">
+<span class="label">Werkzeuge</span>
+<div class="tools" id="tools"></div>
+<div class="report">
+<span class="label">Für den Support</span>
+<span class="report-text">Der Bericht enthält Versionen, Pfade und gefundene Probleme. Füge ihn im Support-Ticket ein.</span>
+<button class="btn btn-accent" id="report"><i class="fa-solid fa-clipboard"></i>Support-Bericht kopieren</button>
+<button class="btn" data-link="discord"><i class="fa-solid fa-headset"></i>Support im Discord</button>
+</div>
+</div>
+</section>
+</div>
+<footer class="dock">
+<div class="dock-icon" id="dock-icon"><i class="fa-solid fa-shield-halved"></i></div>
+<div class="dock-status">
+<span class="dock-title" id="dock-title">Systemcheck läuft</span>
+<div class="progress dock-progress"><div id="dock-bar"></div></div>
+</div>
+<span class="dock-version">Launcher <b id="version"></b></span>
+<button class="play" id="play" disabled><span class="play-shine"></span><i class="fa-solid fa-play"></i><span id="play-label">Los geht's</span></button>
+</footer>
+<div class="update" id="update" hidden>
+<div class="update-icon"><i class="fa-solid fa-arrows-rotate"></i></div>
+<div class="update-text"><span class="update-title" id="update-title">Update verfügbar</span><span class="update-sub" id="update-sub">Der Launcher startet danach neu.</span></div>
+<button class="btn btn-accent" id="update-btn"><i class="fa-solid fa-download"></i>Aktualisieren</button>
+</div>
+<div class="modal" id="modal" hidden>
+<div class="modal-box">
+<span class="h3" id="modal-title"></span>
+<span class="modal-text" id="modal-text"></span>
+<div class="modal-actions"><button class="btn" id="modal-cancel">Abbrechen</button><button class="btn btn-accent" id="modal-ok"></button></div>
+</div>
+</div>
+<div id="toast"></div>
+<div class="splash" id="splash">
+<div class="splash-glow"></div>
+<img class="splash-logo" src="/src/assets/logo.png" alt="">
+<span class="splash-title">Zeno City</span>
+<div class="splash-bar"><div id="splash-bar"></div></div>
+<span class="splash-text" id="splash-text">Launcher wird gestartet</span>
+</div>
+</div>
+</body>
+</html>
