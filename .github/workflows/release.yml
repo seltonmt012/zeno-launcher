@@ -30,3 +30,11 @@ jobs:
           releaseDraft: false
           prerelease: false
           includeUpdaterJson: true
+      - name: Setup mit festem Namen
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $setup = Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
+          Copy-Item $setup.FullName Zeno-City-Launcher-Setup.exe
+          gh release upload "${{ github.ref_name }}" Zeno-City-Launcher-Setup.exe --clobber

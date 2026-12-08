@@ -16,7 +16,7 @@ Nur Windows 10 und 11, 64 Bit. Alle Downloads kommen von den offiziellen Seiten 
 
 ## Installieren
 
-Die neueste `Zeno City Launcher_x.y.z_x64-setup.exe` unter [Releases](../../releases/latest) herunterladen und starten. Admin-Rechte braucht nur die TeamSpeak-Installation.
+[Zeno-City-Launcher-Setup.exe](../../releases/latest/download/Zeno-City-Launcher-Setup.exe) herunterladen und starten. Admin-Rechte braucht nur die TeamSpeak-Installation.
 
 ## Entwickeln
 
