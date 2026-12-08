@@ -42,7 +42,7 @@ const busy = new Map<Key, Progress | null>();
 let status: Status | null = null;
 let checks: Check[] = [];
 let yacaLatest: string | null = null;
-let selected: Key = "gta";
+let selected: Key | null = null;
 let players = 0;
 let toastTimer = 0;
 let setupRunning = false;
@@ -177,94 +177,84 @@ function item(key: Key, s: Status): Item {
 function stateOf(key: Key, s: Status): State {
   return busy.has(key) ? "busy" : item(key, s).state;
 }
-function buildSteps() {
-  const list = $("step-list");
+function buildParts() {
+  const list = $("parts");
   STEPS.forEach((step, index) => {
-    const node = el("button", "step");
-    node.id = `step-${step.key}`;
+    const node = el("div", "part");
+    node.id = `part-${step.key}`;
     node.style.animationDelay = `${index * 60}ms`;
-    const iconBox = el("span", "step-icon");
+    const row = el("button", "part-row");
+    const iconBox = el("span", "part-icon");
     iconBox.append(icon(step.icon));
-    node.append(el("span", "step-num", String(index + 1)), iconBox, el("span", "step-name", step.title), el("span", "pill info", "…"));
-    node.onclick = () => {
-      selected = step.key;
-      renderDetail(true);
-      renderSteps();
+    const name = el("span", "part-name");
+    const title = el("span", "part-title", step.title);
+    if (step.optional) title.append(el("small", "", "optional"));
+    name.append(title, el("span", "part-value", "…"));
+    const chevron = icon("fa-chevron-down");
+    chevron.classList.add("part-chevron");
+    row.append(iconBox, name, el("span", "part-side"), chevron);
+    row.onclick = () => {
+      selected = selected === step.key ? null : step.key;
+      renderParts();
     };
+    const body = el("div", "part-body");
+    body.append(el("div", "part-inner"));
+    node.append(row, body);
     list.append(node);
   });
 }
-function renderSteps() {
+function progressBar(progress: Progress | null | undefined) {
+  const wrap = el("div", "row-progress");
+  const percent = progress && progress.total ? Math.round((progress.done / progress.total) * 100) : 0;
+  const bar = el("div", progress && progress.total ? "progress" : "progress is-indeterminate");
+  const fill = el("div");
+  fill.style.width = `${percent}%`;
+  bar.append(fill);
+  wrap.append(bar, el("span", "", progress ? (progress.total ? `${percent} % · ${mb(progress.done)} von ${mb(progress.total)}` : mb(progress.done)) : "Wird vorbereitet"));
+  return wrap;
+}
+function actionButton(action: Action, small = false) {
+  const node = button(action.label, action.icon, `${action.main ? "btn btn-solid" : "btn"}${small ? " btn-sm" : ""}`);
+  node.disabled = !!action.disabled;
+  node.onclick = (event) => {
+    event.stopPropagation();
+    void action.run();
+  };
+  return node;
+}
+function renderParts() {
   if (!status) return;
   const s = status;
   STEPS.forEach((step) => {
-    const node = $(`step-${step.key}`);
+    const node = $(`part-${step.key}`);
     const state = stateOf(step.key, s);
     const data = item(step.key, s);
-    node.className = `step ${state}${selected === step.key ? " is-selected" : ""}`;
-    const pill = node.querySelector(".pill") as HTMLElement;
-    pill.className = `pill ${state}`;
-    pill.replaceChildren();
-    if (state === "busy") pill.append(icon("fa-spinner"));
-    pill.append(document.createTextNode(state === "busy" ? "Läuft" : data.pill));
+    node.className = `part ${state}${selected === step.key ? " is-open" : ""}`;
+    (node.querySelector(".part-value") as HTMLElement).textContent = state === "busy" ? "Wird installiert …" : data.value;
+    const side = node.querySelector(".part-side") as HTMLElement;
+    side.replaceChildren();
+    const main = data.actions.find((a) => a.main);
+    if (state === "busy") side.append(progressBar(busy.get(step.key)));
+    else if (main && selected !== step.key) side.append(actionButton(main, true));
+    else if (state === "ok" && selected !== step.key) side.append(icon("fa-circle-check part-check"));
+    else if (state !== "ok" && selected !== step.key) side.append(el("span", `pill ${state}`, data.pill));
+    const inner = node.querySelector(".part-inner") as HTMLElement;
+    inner.replaceChildren(el("p", "part-text", step.text));
+    if (data.path) {
+      const line = el("div", "part-path");
+      const link = el("button", "path-link", data.path);
+      link.title = "Im Explorer zeigen";
+      link.append(icon("fa-arrow-up-right-from-square"));
+      link.onclick = () => void revealItemInDir(data.path!).catch((e) => toast("Ordner nicht gefunden", errorText(e), true));
+      line.append(icon("fa-folder-open"), link);
+      inner.append(line);
+    }
+    if (state !== "busy" && data.actions.length) {
+      const actions = el("div", "part-actions");
+      data.actions.forEach((action) => actions.append(actionButton(action)));
+      inner.append(actions);
+    }
   });
-}
-function renderDetail(animate = false) {
-  if (!status) return;
-  const step = STEPS.find((s) => s.key === selected)!;
-  const index = STEPS.indexOf(step);
-  const data = item(step.key, status);
-  const state = stateOf(step.key, status);
-  const card = $("detail");
-  card.classList.remove("swap");
-  if (animate) {
-    void card.offsetWidth;
-    card.classList.add("swap");
-  }
-  card.replaceChildren();
-  const head = el("div", "detail-head");
-  const badge = el("div", "detail-icon");
-  badge.append(icon(step.icon));
-  const name = el("div", "detail-name");
-  name.append(el("span", "h3", step.title), el("span", "kicker", step.optional ? `Schritt ${index + 1} von ${STEPS.length} · optional` : `Schritt ${index + 1} von ${STEPS.length}`));
-  const pill = el("span", `pill ${state}`);
-  if (state === "busy") pill.append(icon("fa-spinner"));
-  pill.append(document.createTextNode(state === "busy" ? "Läuft" : data.pill));
-  head.append(badge, name, pill);
-  const box = el("div", "pc-box");
-  box.append(el("span", "label", "Auf deinem PC"));
-  const value = el("div", "pc-value");
-  if (data.path) {
-    const link = el("button", "path-link", data.path);
-    link.title = "Im Explorer zeigen";
-    link.append(icon("fa-arrow-up-right-from-square"));
-    link.onclick = () => void revealItemInDir(data.path!).catch((e) => toast("Ordner nicht gefunden", errorText(e), true));
-    value.append(link);
-  } else {
-    value.textContent = data.value;
-  }
-  box.append(value);
-  if (data.path && data.value !== data.path) box.append(el("span", "stat-hint", data.value));
-  const actions = el("div", "detail-actions");
-  const progress = busy.get(step.key);
-  if (busy.has(step.key)) {
-    const wrap = el("div", "row-progress");
-    const percent = progress && progress.total ? Math.round((progress.done / progress.total) * 100) : 0;
-    const bar = el("div", progress && progress.total ? "progress" : "progress is-indeterminate");
-    const fill = el("div");
-    fill.style.width = `${percent}%`;
-    bar.append(fill);
-    wrap.append(bar, el("span", "", progress ? (progress.total ? `${percent} % · ${mb(progress.done)} von ${mb(progress.total)}` : mb(progress.done)) : "Wird vorbereitet"));
-    actions.append(wrap);
-  } else {
-    data.actions.forEach((action) => {
-      const node = button(action.label, action.icon, action.main ? "btn btn-solid" : "btn");
-      node.disabled = !!action.disabled;
-      node.onclick = () => void action.run();
-      actions.append(node);
-    });
-  }
-  card.append(head, el("p", "detail-text", step.text), box, actions);
 }
 function renderDock() {
   if (!status) return;
@@ -282,15 +272,19 @@ function renderDock() {
   }
   $("dock-icon").classList.toggle("is-warn", open.some((step) => item(step.key, s).state === "missing"));
   $("dock-bar").style.width = `${(done / required.length) * 100}%`;
-  $("setup-count").textContent = `${done} von ${required.length} Schritten erledigt`;
+  $("ring-num").textContent = String(done);
+  $("ring-of").textContent = `von ${required.length}`;
+  $("ring-fill").style.strokeDashoffset = String(326.7 * (1 - done / required.length));
+  $("ready-title").textContent = open.length ? (done === 0 ? "Los geht's" : "Fast startklar") : "Startklar";
+  $("setup-count").textContent = open.length ? `Es fehlt noch ${open.map((x) => STEPS.find((y) => y.key === x.key)!.title).join(", ")}. Ein Klick auf „Alles einrichten“ erledigt den Rest.` : "Alles ist eingerichtet. Wir sehen uns in der Stadt.";
+  document.querySelector(".ready")!.classList.toggle("is-done", !open.length);
   $("setup-dot").hidden = !required.some((step) => item(step.key, s).state === "missing");
   $<HTMLButtonElement>("setup-all").disabled = setupRunning || !STEPS.some((step) => installers[step.key] && item(step.key, s).state === "missing");
   $<HTMLButtonElement>("play").disabled = !s.fivem.installed || busy.size > 0;
 }
 function render() {
   if (!status) return;
-  renderSteps();
-  renderDetail();
+  renderParts();
   renderDock();
 }
 async function refresh(force = true) {
@@ -306,7 +300,7 @@ async function setupAll() {
   for (const key of ["fivem", "teamspeak", "yaca"] as Key[]) {
     if (!status || item(key, status).state !== "missing") continue;
     selected = key;
-    renderDetail(true);
+    renderParts();
     await installers[key]!();
     if (key === "fivem") await sleep(1500);
   }
@@ -471,7 +465,7 @@ async function splash() {
   setTimeout(() => $("splash").remove(), 600);
 }
 async function init() {
-  buildSteps();
+  buildParts();
   buildTools();
   $("version").textContent = `v${await getVersion()}`;
   const appWindow = getCurrentWindow();
@@ -496,7 +490,7 @@ async function init() {
     const key = payload.id as Key;
     if (!busy.has(key)) return;
     busy.set(key, payload);
-    if (key === selected) renderDetail();
+    renderParts();
   });
   await splash();
   invoke<string>("yaca_latest").then((version) => { yacaLatest = version; render(); }).catch(() => undefined);

@@ -45,6 +45,40 @@ pub fn running(image: &str) -> bool {
         })
         .unwrap_or(false)
 }
+pub fn processes() -> std::collections::HashSet<String> {
+    hidden("tasklist")
+        .args(["/NH", "/FO", "CSV"])
+        .output()
+        .map(|o| {
+            String::from_utf8_lossy(&o.stdout)
+                .lines()
+                .filter_map(|l| l.split("\",\"").next())
+                .map(|n| n.trim_matches('"').to_lowercase())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+pub fn port_owner(port: u16) -> Option<String> {
+    let out = hidden("netstat")
+        .args(["-ano", "-p", "TCP"])
+        .output()
+        .ok()?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    let pid = text.lines().find_map(|l| {
+        let cols: Vec<&str> = l.split_whitespace().collect();
+        (cols.len() == 5 && cols[1].ends_with(&format!(":{port}")) && cols[3] == "LISTENING")
+            .then(|| cols[4].to_string())
+    })?;
+    let out = hidden("tasklist")
+        .args(["/FI", &format!("PID eq {pid}"), "/NH", "/FO", "CSV"])
+        .output()
+        .ok()?;
+    String::from_utf8_lossy(&out.stdout)
+        .split(',')
+        .next()
+        .map(|n| n.trim().trim_matches('"').to_string())
+        .filter(|n| !n.is_empty() && n.contains('.'))
+}
 pub fn kill(image: &str) {
     let _ = hidden("taskkill").args(["/IM", image, "/F"]).status();
 }

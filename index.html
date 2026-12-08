@@ -45,21 +45,21 @@
 <div class="hero-art"><div class="hero-glow"></div><img src="/src/assets/logo.png" alt=""></div>
 </section>
 <section class="view view-setup" data-view="setup">
-<div class="steps">
-<div class="pane-head"><i class="fa-solid fa-shield-halved"></i><span class="label">Installation</span></div>
-<div class="step-list" id="step-list"></div>
-<span class="fineprint">Zeno City ist ein Community-Projekt und steht in keiner Verbindung zu Rockstar Games, Take-Two, Cfx.re, TeamSpeak oder yaca.systems.</span>
+<div class="ready">
+<div class="ready-ring">
+<svg viewBox="0 0 120 120"><circle class="ring-track" cx="60" cy="60" r="52"></circle><circle class="ring-fill" id="ring-fill" cx="60" cy="60" r="52"></circle></svg>
+<div class="ring-text"><span class="ring-num" id="ring-num">0</span><span class="ring-of" id="ring-of">von 4</span></div>
 </div>
-<div class="detail">
-<div class="detail-top">
-<span class="detail-count" id="setup-count">0 von 4 Schritten erledigt</span>
-<div class="spacer"></div>
+<span class="h2" id="ready-title">Fast startklar</span>
+<span class="ready-sub" id="setup-count">Der Launcher prüft deinen PC.</span>
+<div class="ready-actions">
 <button class="btn btn-accent" id="setup-all"><i class="fa-solid fa-wand-magic-sparkles"></i>Alles einrichten</button>
 <button class="btn" id="refresh"><i class="fa-solid fa-rotate-right"></i>Neu prüfen</button>
 </div>
-<div class="detail-card" id="detail"></div>
-<div class="detail-foot"><span>Kommst du nicht weiter? Der Hilfe-Tab findet die meisten Fehler selbst.</span><button class="btn" data-goto="help"><i class="fa-solid fa-life-ring"></i>Zur Hilfe</button></div>
+<button class="ready-help" data-goto="help"><i class="fa-solid fa-life-ring"></i>Hängt etwas? Zur Fehlerbehebung</button>
+<span class="fineprint">Zeno City ist ein Community-Projekt und steht in keiner Verbindung zu Rockstar Games, Take-Two, Cfx.re, TeamSpeak oder yaca.systems.</span>
 </div>
+<div class="parts" id="parts"></div>
 </section>
 <section class="view view-help" data-view="help">
 <div class="help-main">

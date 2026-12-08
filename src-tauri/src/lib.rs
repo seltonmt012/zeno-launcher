@@ -4,6 +4,7 @@ mod diagnose;
 mod game;
 mod install;
 mod util;
+mod voice;
 use tauri::{AppHandle, Manager};
 use util::{Fail, Res};
 #[tauri::command]

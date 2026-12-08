@@ -1,8 +1,12 @@
 use crate::config::{FILE_SERVER, GAME_SERVER, TEAMSPEAK_ADDRESS, YACA_PORT};
 use crate::detect::{self, fivem_app, fivem_exe, teamspeak_exe, teamspeak_plugins, Status};
-use crate::util::{download, env_dir, hidden, kill, running, temp_file, Fail, Res};
+use crate::util::{
+    download, env_dir, hidden, kill, port_owner, processes, running, temp_file, Fail, Res,
+};
+use crate::voice;
 use rusqlite::{Connection, OpenFlags};
 use serde::Serialize;
+use std::collections::HashSet;
 use std::net::{TcpListener, TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -23,6 +27,33 @@ const FIVEM_PROCESSES: [&str; 4] = [
     "FiveM_b3407_GTAProcess.exe",
     "FiveM_ChromeBrowser.exe",
     "FiveM_SteamChild.exe",
+];
+const GROUPS: [&str; 4] = [
+    "TeamSpeak und YaCA",
+    "Letzter Besuch auf Zeno City",
+    "FiveM und GTA V",
+    "Verbindung",
+];
+const OVERLAYS: [&str; 5] = [
+    "msiafterburner.exe",
+    "rtss.exe",
+    "overwolf.exe",
+    "medal.exe",
+    "outplayed.exe",
+];
+const VPNS: [&str; 12] = [
+    "nordvpn.exe",
+    "protonvpn.exe",
+    "protonvpn.client.exe",
+    "expressvpn.exe",
+    "surfshark.exe",
+    "cyberghost.exe",
+    "windscribe.exe",
+    "mullvad vpn.exe",
+    "openvpn.exe",
+    "openvpn-gui.exe",
+    "wireguard.exe",
+    "pia-client.exe",
 ];
 #[derive(Serialize, Clone, Copy, PartialEq)]
 #[serde(rename_all = "lowercase")]
@@ -250,7 +281,91 @@ fn steam_gta(status: &Status) -> bool {
         .as_deref()
         .is_some_and(|p| p.to_lowercase().contains("steamapps"))
 }
-fn teamspeak_checks(status: &Status, list: &mut Vec<Check>) {
+fn steam_dir() -> Option<PathBuf> {
+    RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey(r"Software\Valve\Steam")
+        .and_then(|k| k.get_value::<String, _>("SteamPath"))
+        .ok()
+        .map(|p| PathBuf::from(p.replace('/', "\\")))
+}
+fn steam_exe() -> Option<PathBuf> {
+    steam_dir()
+        .map(|d| d.join("steam.exe"))
+        .filter(|p| p.is_file())
+}
+fn steam_offline() -> bool {
+    steam_dir()
+        .and_then(|d| std::fs::read_to_string(d.join(r"config\loginusers.vdf")).ok())
+        .is_some_and(|t| {
+            t.split_whitespace()
+                .collect::<String>()
+                .contains("\"WantsOfflineMode\"\"1\"")
+        })
+}
+fn names(found: &[&str]) -> String {
+    found
+        .iter()
+        .map(|n| n.trim_end_matches(".exe"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+fn server_checks(procs: &HashSet<String>, list: &mut Vec<Check>) {
+    let group = "TeamSpeak und YaCA";
+    let Some(tabs) = voice::teamspeak_tabs() else {
+        return;
+    };
+    let connected: Vec<&voice::TsTab> = tabs.iter().filter(|t| t.uid.is_some()).collect();
+    let zeno = connected
+        .iter()
+        .find(|t| t.uid.as_deref() == Some(voice::TEAMSPEAK_UID));
+    match zeno {
+        None if connected.is_empty() => list.push(check("ts_server", group, "TeamSpeak ist mit keinem Server verbunden", Level::Warn, format!("Verbinde dich mit {TEAMSPEAK_ADDRESS}, bevor du auf den Server gehst."), Some("Verbinden"))),
+        None => list.push(check("ts_server", group, "Falscher TeamSpeak-Server", Level::Error, format!("Du bist auf einem anderen TeamSpeak. Im Spiel kommt dann „Du bist auf dem falschen Teamspeak-Server!“. Verbinde dich mit {TEAMSPEAK_ADDRESS}."), Some("Verbinden"))),
+        Some(tab) => {
+            if connected.len() > 1 {
+                list.push(check("ts_tabs", group, "Mehrere TeamSpeak-Server offen", Level::Warn, "Neben Zeno City ist noch ein anderer Server-Tab verbunden. Schließ die anderen Tabs, sonst findet YaCA dich unter Umständen nicht.", None));
+            }
+            let in_game = procs.iter().any(|p| p.starts_with("fivem_") && p.contains("gtaprocess"));
+            match tab.channel {
+                Some(c) if in_game && c != voice::INGAME_CHANNEL => list.push(check("ts_channel", group, "Nicht im Ingame-Channel", Level::Error, "Du bist im Spiel, aber YaCA hat dich nicht in den Ingame-Channel verschoben. TeamSpeak neu mit ts.zenocity.cc verbinden und neu joinen. Läuft TeamSpeak oder FiveM als Administrator, klappt das Verschieben nicht.", Some("Neu verbinden"))),
+                _ => list.push(check("ts_server", group, "Mit ts.zenocity.cc verbunden", Level::Ok, if in_game { "Du bist im Ingame-Channel." } else { "Beim Joinen verschiebt YaCA dich automatisch in den Ingame-Channel." }, None)),
+            }
+        }
+    }
+}
+fn session_checks(list: &mut Vec<Check>) {
+    let group = "Letzter Besuch auf Zeno City";
+    let Some(s) = voice::last_session() else {
+        return;
+    };
+    let when = &s.when;
+    if !s.yaca_started {
+        list.push(check("session_cache", group, "Voice-Script wurde nicht gestartet", Level::Error, format!("Am {when} hat FiveM das YaCA-Script nicht geladen. Meist ist ein Download abgebrochen oder der Cache kaputt."), Some("Cache leeren")));
+    } else if !s.yaca_loaded {
+        let detail = s
+            .script_error
+            .as_ref()
+            .map(|e| format!(" Fehler: {e}"))
+            .unwrap_or_default();
+        list.push(check("session_cache", group, "Voice-Script ist abgestürzt", Level::Error, format!("Am {when} ist das YaCA-Script beim Start abgestürzt.{detail} Cache leeren hilft meistens, sonst bitte mit Support-Bericht melden."), Some("Cache leeren")));
+    } else if s.init_error {
+        list.push(check("session_ts", group, "YaCA konnte sich nicht anmelden", Level::Error, format!("Am {when} kam „Fehler beim Verbinden zum Teamspeak-Server“. TeamSpeak neu mit ts.zenocity.cc verbinden und erneut joinen."), Some("Neu verbinden")));
+    } else if s.tried && !s.connected {
+        list.push(check("session_ts", group, "Im Spiel kein TeamSpeak gefunden", Level::Error, format!("Am {when} hat YaCA TeamSpeak nicht erreicht. Entweder lief TeamSpeak nicht oder das Plugin war nicht geladen. Starte TeamSpeak immer vor FiveM."), Some("TeamSpeak starten")));
+    } else if s.dropped {
+        list.push(check("session_drop", group, "TeamSpeak hat im Spiel die Verbindung verloren", Level::Warn, format!("Am {when} war YaCA erst verbunden und dann weg. TeamSpeak wurde geschlossen oder ist abgestürzt. Lass TeamSpeak offen, solange du spielst."), None));
+    } else if s.connected {
+        list.push(check(
+            "session_ok",
+            group,
+            "Voice hat funktioniert",
+            Level::Ok,
+            format!("Am {when} war YaCA mit TeamSpeak verbunden."),
+            None,
+        ));
+    }
+}
+fn teamspeak_checks(status: &Status, procs: &HashSet<String>, list: &mut Vec<Check>) {
     let group = "TeamSpeak und YaCA";
     let Some(exe) = teamspeak_exe() else {
         list.push(check("ts_missing", group, "TeamSpeak 3 fehlt", Level::Error, "Ohne TeamSpeak 3 hast du keinen Sprachchat. Im Tab Installation richtet der Launcher es ein.", None));
@@ -296,19 +411,24 @@ fn teamspeak_checks(status: &Status, list: &mut Vec<Check>) {
         ));
     } else if all.iter().any(|a| a.info.contains("yaca") && !a.enabled) {
         list.push(check("yaca_disabled", group, "YaCA ist in TeamSpeak ausgeschaltet", Level::Error, "Im Spiel steht dann „Das Voice-Plugin wurde noch nicht initialisiert“. Der Launcher schaltet es wieder ein, TeamSpeak wird dafür kurz geschlossen.", Some("Einschalten")));
-    } else if running(TEAMSPEAK_PROCESS) {
-        if port_in_use(YACA_PORT) {
-            list.push(check(
-                "yaca_live",
-                group,
-                "YaCA läuft",
-                Level::Ok,
-                "TeamSpeak ist gestartet und YaCA wartet auf FiveM.",
-                None,
-            ));
-        } else {
-            list.push(check("yaca_live", group, "YaCA antwortet nicht", Level::Error, "TeamSpeak läuft, aber das Plugin ist nicht geladen. Meist fehlt DirectX oder das Plugin ist unter Extras, Plugins abgehakt. Neu installieren hilft fast immer.", Some("Neu installieren")));
+    } else if procs.contains(TEAMSPEAK_PROCESS) {
+        let owner = port_owner(YACA_PORT);
+        let installed_at = status
+            .yaca
+            .path
+            .as_deref()
+            .and_then(|p| std::fs::metadata(p).ok()?.modified().ok());
+        match owner {
+            Some(name) if name.eq_ignore_ascii_case(TEAMSPEAK_PROCESS) => list.push(check("yaca_live", group, "YaCA läuft", Level::Ok, "TeamSpeak ist gestartet und YaCA wartet auf FiveM.", None)),
+            Some(name) => list.push(check("port_busy", group, "Port von YaCA ist belegt", Level::Error, format!("{name} benutzt Port {YACA_PORT}, den YaCA für die Verbindung zu FiveM braucht. Beende das Programm und starte TeamSpeak neu."), None)),
+            None => match voice::teamspeak_log(installed_at) {
+                Some(log) if !log.loaded => list.push(check("yaca_restart", group, "TeamSpeak hat YaCA nicht geladen", Level::Error, "TeamSpeak lief schon, als YaCA installiert wurde, oder hat das Plugin beim Start übersprungen. Nach einem Neustart von TeamSpeak ist es da.", Some("TeamSpeak neu starten"))),
+                Some(voice::TsLog { error: Some(error), .. }) => list.push(check("yaca_live", group, "YaCA-Plugin startet nicht", Level::Error, format!("TeamSpeak meldet: „{error}“. {}", if system_file("X3DAudio1_7.dll") { "Neu installieren behebt das meistens." } else { "Ursache ist die fehlende DirectX-Laufzeit weiter unten." }), Some("Neu installieren"))),
+                Some(log) if !log.started => list.push(check("yaca_restart", group, "YaCA ist geladen, aber nicht erreichbar", Level::Error, format!("Das Plugin läuft, konnte aber seine Verbindung für FiveM auf Port {YACA_PORT} nicht öffnen. Meist blockiert ein Sicherheitsprogramm oder ein zweites TeamSpeak. TeamSpeak komplett schließen und neu starten."), Some("TeamSpeak neu starten"))),
+                _ => list.push(check("yaca_live", group, "YaCA antwortet nicht", Level::Error, "TeamSpeak läuft, aber das Plugin meldet sich nicht. Meist fehlt DirectX oder das Plugin ist unter Extras, Plugins abgehakt. Neu installieren hilft fast immer.", Some("Neu installieren"))),
+            },
         }
+        server_checks(procs, list);
     } else {
         list.push(check(
             "yaca_live",
@@ -401,10 +521,61 @@ fn game_checks(status: &Status, list: &mut Vec<Check>) {
         list.push(check("files", net, "Download-Server ist blockiert", Level::Error, format!("{FILE_SERVER} antwortet nicht. Dann hängt FiveM bei „Downloading … (0 of …)“. Häufig blockt eine Router-Kindersicherung, eine Firewall oder ein VPN."), None));
     }
 }
+fn extra_checks(status: &Status, procs: &HashSet<String>, list: &mut Vec<Check>) {
+    let group = "FiveM und GTA V";
+    if voice::gta_voice_enabled() {
+        list.push(check("gta_voice", group, "GTA-Sprachchat ist an", Level::Warn, "Auf Zeno City läuft der Voice über YaCA. Ist der GTA-Sprachchat an, hört man dich doppelt oder gar nicht.", Some("Ausschalten")));
+    }
+    if let Some(steam) = steam_exe() {
+        if runs_as_admin(&steam) {
+            list.push(check("steam_admin", group, "Steam startet als Administrator", Level::Error, "Dann kommt beim Verbinden immer wieder „Steam verknüpfen“. Steam und FiveM müssen normal starten.", Some("Admin-Start abschalten")));
+        }
+        if steam_gta(status) && steam_offline() {
+            list.push(check("steam_offline", group, "Steam ist im Offline-Modus", Level::Warn, "Zeno City erkennt dich über Steam. Im Offline-Modus klappt das nicht: Steam, Offline-Modus beenden.", None));
+        }
+    }
+    let mods = voice::graphics_mods();
+    if !mods.is_empty() {
+        let found: Vec<String> = mods
+            .iter()
+            .filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+            .collect();
+        list.push(check("graphics_mods", group, "Mods im FiveM-Ordner plugins", Level::Warn, format!("{} liegt in FiveM.app\\plugins. ReShade und Grafik-Mods sind die häufigste Absturzursache.", found.join(", ")), Some("Deaktivieren")));
+    }
+    let crashes = voice::recent_crashes(7);
+    if crashes > 0 {
+        let overlays: Vec<&str> = OVERLAYS
+            .into_iter()
+            .filter(|o| procs.contains(*o))
+            .collect();
+        let hint = if overlays.is_empty() {
+            String::new()
+        } else {
+            format!(
+                " Gerade läuft {}, das bitte vorher schließen.",
+                names(&overlays)
+            )
+        };
+        list.push(check("crashes", group, format!("FiveM ist {crashes}× abgestürzt (7 Tage)"), Level::Warn, format!("Grafiktreiber aktualisieren, GTA-Dateien in Steam/Epic/Rockstar überprüfen, Cache leeren und Texturqualität auf Normal.{hint}"), Some("Berichte öffnen")));
+    }
+    let vpns: Vec<&str> = VPNS.into_iter().filter(|v| procs.contains(*v)).collect();
+    if !vpns.is_empty() {
+        list.push(check("vpn", "Verbindung", "VPN läuft", Level::Warn, format!("{} ist aktiv. Ein VPN ist oft schuld an „Timed out“ und Abbrüchen beim Laden. Für Zeno City besser ausschalten.", names(&vpns)), None));
+    }
+}
 pub fn run(status: &Status) -> Vec<Check> {
+    let procs = processes();
     let mut list = Vec::new();
-    teamspeak_checks(status, &mut list);
+    teamspeak_checks(status, &procs, &mut list);
+    session_checks(&mut list);
     game_checks(status, &mut list);
+    extra_checks(status, &procs, &mut list);
+    list.sort_by_key(|c| {
+        GROUPS
+            .iter()
+            .position(|g| *g == c.group)
+            .unwrap_or(GROUPS.len())
+    });
     list
 }
 async fn elevated_setup(app: &AppHandle, id: &str, url: &str, args: &str) -> Res<bool> {
@@ -442,7 +613,40 @@ pub async fn fix(app: &AppHandle, id: &str) -> Res<String> {
                 "YaCA {version} ist installiert. Starte TeamSpeak neu."
             ))
         }
-        "yaca_live" => tool(app, "reconnect_ts").await,
+        "yaca_live" | "ts_server" | "ts_channel" | "session_ts" => tool(app, "reconnect_ts").await,
+        "yaca_restart" => {
+            kill(TEAMSPEAK_PROCESS);
+            tokio::time::sleep(Duration::from_millis(1500)).await;
+            tool(app, "reconnect_ts").await?;
+            Ok("TeamSpeak startet neu und verbindet sich mit Zeno City.".into())
+        }
+        "session_cache" => tool(app, "clear_cache").await,
+        "crashes" => tool(app, "open_crashes").await,
+        "steam_admin" => {
+            remove_admin_flag(&steam_exe().ok_or("Steam nicht gefunden")?)?;
+            Ok("Steam startet ab jetzt ohne Adminrechte. Starte Steam einmal neu.".into())
+        }
+        "gta_voice" => {
+            if running("FiveM.exe") {
+                return Err("Bitte FiveM vorher schließen".into());
+            }
+            voice::disable_gta_voice()?;
+            Ok("GTA-Sprachchat ist aus.".into())
+        }
+        "graphics_mods" => {
+            if running("FiveM.exe") {
+                return Err("Bitte FiveM vorher schließen".into());
+            }
+            let app_dir = fivem_app().ok_or("FiveM nicht gefunden")?;
+            let target = app_dir.join("plugins_deaktiviert");
+            std::fs::create_dir_all(&target).fail()?;
+            for file in voice::graphics_mods() {
+                if let Some(name) = file.file_name() {
+                    std::fs::rename(&file, target.join(name)).fail()?;
+                }
+            }
+            Ok("Die Mods liegen jetzt in FiveM.app\\plugins_deaktiviert. Zurückschieben geht jederzeit.".into())
+        }
         "yaca_disabled" => {
             let changed = tauri::async_runtime::spawn_blocking(|| {
                 set_addons(&|info| info.contains("yaca"), true)
