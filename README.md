@@ -14,9 +14,9 @@ Der offizielle Launcher für [Zeno City](https://zenocity.cc), einen deutschen F
 
 Nur Windows 10 und 11, 64 Bit. Alle Downloads kommen von den offiziellen Seiten der Hersteller.
 
-## Installieren
+## Starten
 
-[Zeno-City-Launcher-Setup.exe](../../releases/latest/download/Zeno-City-Launcher-Setup.exe) herunterladen und starten. Admin-Rechte braucht nur die TeamSpeak-Installation.
+[Zeno-City-Launcher.exe](../../releases/latest/download/Zeno-City-Launcher.exe) herunterladen und starten. Es gibt keine Installation, die Datei ist der Launcher. Admin-Rechte braucht nur die TeamSpeak-Installation.
 
 ## Entwickeln
 
@@ -36,9 +36,9 @@ npm version patch
 git push --follow-tags
 ```
 
-`npm version` setzt die Version und legt den Tag an. Der Tag startet den Release-Workflow: GitHub baut das Setup, signiert es und veröffentlicht es zusammen mit `latest.json`. Installierte Launcher sehen das Update beim nächsten Start.
+`npm version` setzt die Version und legt den Tag an. Der Tag startet den Release-Workflow: GitHub baut die `.exe`, signiert sie mit minisign und veröffentlicht sie zusammen mit `latest.json`. Laufende Launcher sehen das Update beim nächsten Start, laden die neue Datei, prüfen die Signatur und ersetzen sich selbst.
 
-Für die Signatur braucht das Repository die Secrets `TAURI_SIGNING_PRIVATE_KEY` und `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Der öffentliche Schlüssel steht in `src-tauri/tauri.conf.json`. Geht der private Schlüssel verloren, bekommen bestehende Installationen keine Updates mehr.
+Für die Signatur braucht das Repository das Secret `TAURI_SIGNING_PRIVATE_KEY` (bei einem Schlüssel mit Passwort zusätzlich `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`). Der öffentliche Schlüssel steht in `src-tauri/src/config.rs`. Geht der private Schlüssel verloren, bekommen bestehende Launcher keine Updates mehr.
 
 ## Lizenz
 

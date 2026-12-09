@@ -7,8 +7,6 @@ import { listen } from "@tauri-apps/api/event";
 import { getVersion } from "@tauri-apps/api/app";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
-import { relaunch } from "@tauri-apps/plugin-process";
-import { check, type Update } from "@tauri-apps/plugin-updater";
 import { LINKS } from "./config";
 type Component = { installed: boolean; version: string | null; path: string | null };
 type Status = { gta: { legacy: string | null; enhanced: string | null }; fivem: Component; teamspeak: Component; yaca: Component; discord: Component };
@@ -419,24 +417,14 @@ async function copyReport() {
     toast("Kopieren fehlgeschlagen", errorText(error), true);
   }
 }
-function showUpdate(update: Update) {
+function showUpdate(version: string) {
   $("update").hidden = false;
-  $("update-title").textContent = `Version ${update.version} ist da`;
+  $("update-title").textContent = `Version ${version} ist da`;
   const node = $<HTMLButtonElement>("update-btn");
   node.onclick = async () => {
     node.disabled = true;
-    let total = 0;
-    let done = 0;
     try {
-      await update.downloadAndInstall((event) => {
-        if (event.event === "Started") total = event.data.contentLength ?? 0;
-        if (event.event === "Progress") {
-          done += event.data.chunkLength;
-          $("update-sub").textContent = total ? `${Math.round((done / total) * 100)} % geladen` : `${mb(done)} geladen`;
-        }
-        if (event.event === "Finished") $("update-sub").textContent = "Wird installiert";
-      });
-      await relaunch();
+      await invoke("install_update");
     } catch (error) {
       node.disabled = false;
       toast("Update fehlgeschlagen", errorText(error), true);
@@ -458,7 +446,7 @@ async function splash() {
   stage(65, "Frage den Server ab");
   await Promise.race([refreshServer().catch(() => undefined), sleep(2500)]);
   stage(85, "Suche nach Updates");
-  await Promise.race([check().then((update) => update && showUpdate(update)).catch(() => undefined), sleep(2500)]);
+  await Promise.race([invoke<string | null>("check_update").then((version) => version && showUpdate(version)).catch(() => undefined), sleep(2500)]);
   stage(100, "Fertig");
   await sleep(Math.max(250, 1400 - (performance.now() - started)));
   $("splash").classList.add("is-done");
@@ -487,6 +475,10 @@ async function init() {
   await document.fonts.ready;
   moveTabLine();
   await listen<Progress>("progress", ({ payload }) => {
+    if (payload.id === "update") {
+      $("update-sub").textContent = payload.total ? `${Math.round((payload.done / payload.total) * 100)} % geladen` : `${mb(payload.done)} geladen`;
+      return;
+    }
     const key = payload.id as Key;
     if (!busy.has(key)) return;
     busy.set(key, payload);

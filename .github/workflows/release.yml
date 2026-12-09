@@ -18,23 +18,22 @@ jobs:
         with:
           workspaces: src-tauri
       - run: npm ci
-      - uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        with:
-          tagName: ${{ github.ref_name }}
-          releaseName: Zeno City Launcher ${{ github.ref_name }}
-          releaseBody: Lade die Setup-Datei herunter und starte sie. Installierte Launcher aktualisieren sich von selbst.
-          releaseDraft: false
-          prerelease: false
-          includeUpdaterJson: true
-      - name: Setup mit festem Namen
+      - run: npx tauri build --ci --no-bundle
+      - name: Signieren und veröffentlichen
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
-          $setup = Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
-          Copy-Item $setup.FullName Zeno-City-Launcher-Setup.exe
-          gh release upload "${{ github.ref_name }}" Zeno-City-Launcher-Setup.exe --clobber
+          $tag = "${{ github.ref_name }}"
+          $file = "Zeno-City-Launcher.exe"
+          Copy-Item src-tauri/target/release/zeno-launcher.exe $file
+          npx tauri signer sign $file
+          $release = @{
+            version = $tag.TrimStart("v")
+            url = "https://github.com/${{ github.repository }}/releases/download/$tag/$file"
+            signature = (Get-Content "$file.sig" -Raw).Trim()
+          }
+          $release | ConvertTo-Json | Set-Content latest.json -Encoding utf8NoBOM
+          gh release create $tag $file latest.json --title "Zeno City Launcher $tag" --notes "Zeno-City-Launcher.exe herunterladen und starten, eine Installation gibt es nicht. Der Launcher aktualisiert sich von selbst."

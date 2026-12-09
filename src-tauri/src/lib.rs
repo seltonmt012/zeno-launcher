@@ -3,6 +3,7 @@ mod detect;
 mod diagnose;
 mod game;
 mod install;
+mod update;
 mod util;
 mod voice;
 use tauri::{AppHandle, Manager};
@@ -40,8 +41,10 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_process::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
+        .setup(|_| {
+            update::cleanup();
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             detect::status,
             game::server_status,
@@ -55,7 +58,9 @@ pub fn run() {
             diagnose,
             fix,
             tool,
-            support_report
+            support_report,
+            update::check_update,
+            update::install_update
         ])
         .run(tauri::generate_context!())
         .expect("Launcher konnte nicht gestartet werden");
