@@ -18,27 +18,17 @@ Nur Windows 10 und 11, 64 Bit. Alle Downloads kommen von den offiziellen Seiten 
 
 [Zeno-City-Launcher.exe](../../releases/latest/download/Zeno-City-Launcher.exe) herunterladen und starten. Es gibt keine Installation, die Datei ist der Launcher. Admin-Rechte braucht nur die TeamSpeak-Installation.
 
-## Entwickeln
+## Entwicklung
 
-Voraussetzungen: Node.js 24, Rust (stable, MSVC) und die Visual Studio Build Tools mit Windows SDK.
-
-```sh
-npm ci
-npm run tauri dev
-```
+Toolchain: Node.js 24, Rust (stable, MSVC) und die Visual Studio Build Tools mit Windows SDK (Tauri).
 
 Server-Adressen und Download-Quellen stehen in `src-tauri/src/config.rs`, die Links im Fenster in `src/config.ts`.
 
-## Neue Version veröffentlichen
+## Releases
 
-```sh
-npm version patch
-git push --follow-tags
-```
+Ein Versions-Tag startet den Release-Workflow: GitHub baut die `.exe`, signiert sie mit minisign und veröffentlicht sie zusammen mit `latest.json`. Laufende Launcher sehen das Update beim nächsten Start, laden die neue Datei, prüfen die Signatur und ersetzen sich selbst.
 
-`npm version` setzt die Version und legt den Tag an. Der Tag startet den Release-Workflow: GitHub baut die `.exe`, signiert sie mit minisign und veröffentlicht sie zusammen mit `latest.json`. Laufende Launcher sehen das Update beim nächsten Start, laden die neue Datei, prüfen die Signatur und ersetzen sich selbst.
-
-Für die Signatur braucht das Repository das Secret `TAURI_SIGNING_PRIVATE_KEY` (bei einem Schlüssel mit Passwort zusätzlich `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`). Der öffentliche Schlüssel steht in `src-tauri/src/config.rs`. Geht der private Schlüssel verloren, bekommen bestehende Launcher keine Updates mehr.
+Die Signatur nutzt das Repository-Secret `TAURI_SIGNING_PRIVATE_KEY` (bei einem Schlüssel mit Passwort zusätzlich `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`). Der öffentliche Schlüssel steht in `src-tauri/src/config.rs`. Geht der private Schlüssel verloren, bekommen bestehende Launcher keine Updates mehr.
 
 ## Lizenz
 
